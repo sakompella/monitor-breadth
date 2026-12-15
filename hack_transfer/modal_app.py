@@ -126,7 +126,6 @@ def train(arm: int, seed: int, tag: str = "full", epochs: float = 1.0, max_steps
             wh.ConfigEntry(key="max_length", value=6144),
             wh.ConfigEntry(key="packing", value=True),
             wh.ConfigEntry(key="seed", value=seed),
-            wh.ConfigEntry(key="test_size", value=0.0),
             wh.ConfigEntry(key="eval_strategy", value="no"),
             wh.ConfigEntry(key="save_strategy", value="no"),
             wh.ConfigEntry(key="save_only_model", value=True),
