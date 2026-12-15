@@ -1,0 +1,27 @@
+[project]
+name = "hack-transfer"
+version = "0.1.0"
+description = "A small experiment in getting a LoRA'd Qwen3-4B to catch reward hacking kinds it hasn't trained on"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["matplotlib", "numpy", "pyarrow", "scikit-learn", "scipy"]
+
+[project.optional-dependencies]
+train = [
+    "accelerate==1.16.0",
+    "datasets==5.2.0",
+    "peft==0.22.0",
+    "torch==2.14.1",
+    "transformers==5.27.1",
+    "trl==1.20.0",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
