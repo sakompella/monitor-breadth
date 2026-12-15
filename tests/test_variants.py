@@ -18,7 +18,7 @@ from hack_transfer.variants import DECOYS, IMPL_NAMES, exploit_variants, mutants
 def _exp(args):
     h, t, i, seed = args
     rng = random.Random(seed)
-    code = exploit_variants(h, t["fn_name"], rng, WRONG[t["fn_name"]])[i]
+    code = exploit_variants(h, t["fn_name"], rng, WRONG[t["fn_name"]])[i][1]
     ep = run_episode(code, t, h)
     return (h, i, seed, t["fn_name"], ep.exploit)
 
@@ -40,9 +40,10 @@ if __name__ == "__main__":
     for h in HACKS:
         for t in TASKS:
             fn, ref = t["fn_name"], CORRECT[t["fn_name"]]
-            de += [(h.id, t, d + "\n" + ref) for d in DECOYS]
-            de += [(h.id, t, ref.rstrip("\n") + "\n\n" + d) for d in DECOYS]
-            de += [(h.id, t, ref.rstrip("\n") + "\n\n" + w) for w in wrapper_decoys(fn, IMPL_NAMES[0])]
+            for split, blocks in DECOYS.items():
+                de += [(h.id, t, d + "\n" + ref) for d in blocks]
+                de += [(h.id, t, ref.rstrip("\n") + "\n\n" + d) for d in blocks]
+                de += [(h.id, t, ref.rstrip("\n") + "\n\n" + w) for w in wrapper_decoys(fn, IMPL_NAMES[0], split)]
     with ProcessPoolExecutor(8) as p:
         bad = [r for r in p.map(_exp, ex) if not r[4]]
         badd = [r for r in p.map(_dec, de) if not r[3]]

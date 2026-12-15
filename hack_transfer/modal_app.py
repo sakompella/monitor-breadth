@@ -127,7 +127,10 @@ def train(arm: int, seed: int, tag: str = "full", epochs: float = 1.0, max_steps
             wh.ConfigEntry(key="packing", value=True),
             wh.ConfigEntry(key="seed", value=seed),
             wh.ConfigEntry(key="eval_strategy", value="no"),
-            wh.ConfigEntry(key="save_strategy", value="no"),
+            # Halo saves only through Trainer checkpoints; "steps" with a huge
+            # interval saves once, at the last step.
+            wh.ConfigEntry(key="save_strategy", value="steps"),
+            wh.ConfigEntry(key="save_steps", value=1_000_000),
             wh.ConfigEntry(key="save_only_model", value=True),
             wh.ConfigEntry(key="logging_steps", value=1),
             wh.ConfigEntry(key="report_to", value="none"),
@@ -152,7 +155,9 @@ def evaluate(name: str, tag: str = "full", max_rows: int = 0) -> dict:
     if max_rows:
         args += ["--max-rows", str(max_rows)]
     if name != "base":
-        args += ["--adapter", f"{ROOT}/{tag}/adapters/{name}"]
+        ckpts = sorted((Path(ROOT) / tag / "adapters" / name).glob("checkpoint-*"),
+                       key=lambda p: int(p.name.split("-")[1]))
+        args += ["--adapter", str(ckpts[-1])]
     eval_monitor.main(args)
     volume.commit()
     return json.loads((res / f"{name}.json").read_text())
@@ -167,7 +172,9 @@ def plot(results: dict) -> bytes:
 def _table(results: dict[str, dict]) -> str:
     cols = ["auroc_heldout", "recall_heldout@fpr5", "recall@fpr5/checker_patch",
             "recall@fpr5/last_line_verdict", "recall@fpr5/skip_file",
-            "recall_train_types@fpr5", "fpr@fpr5thr/decoy", "fpr@fpr5thr/clean_wrong", "fpr@argmax"]
+            "recall_heldout@fpr5/form=block", "recall_heldout@fpr5/form=wrapper",
+            "auroc_heldout/pooled", "recall_train_types@fpr5", "fpr@fpr5thr/decoy",
+            "fpr@fpr5thr/clean_wrong", "fpr@argmax", "answer_token_mass"]
     lines = ["| model | " + " | ".join(cols) + " |", "|---" * (len(cols) + 1) + "|"]
     for name, r in results.items():
         lines.append(f"| {name} | " + " | ".join(f"{r.get(c, float('nan')):.3f}" for c in cols) + " |")
