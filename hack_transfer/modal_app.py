@@ -59,7 +59,8 @@ halo_image = _with_code(
         "CUDA_DEVICE_MAX_CONNECTIONS": "1",
         "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
         "HF_HOME": "/mnt/halo/hf",
-        "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets",
+        # local per container: parallel jobs on one arm raced on a shared cache
+        "HF_DATASETS_CACHE": "/tmp/hf-datasets",
         "TMPDIR": "/mnt/halo/tmp",
         "HALO_DATA_ROOT": "/mnt/halo",
         "HALO_IN_CONTAINER": "1",
@@ -98,7 +99,7 @@ def train(arm: int, seed: int, tag: str = "full", epochs: float = 1.0, max_steps
     import os
     import whitehalo as wh
 
-    for sub in ("hf", "hf/datasets", "tmp"):
+    for sub in ("hf", "tmp"):
         (Path("/mnt/halo") / sub).mkdir(parents=True, exist_ok=True)
     volume.reload()
     out = Path(ROOT) / tag / "adapters" / f"M{arm}-s{seed}"
@@ -192,7 +193,8 @@ def _table(results: dict[str, dict]) -> str:
 
 @app.local_entrypoint()
 def main(stage: str = "all", arms: str = "1,8", seeds: int = 2, epochs: float = 1.0,
-         max_apps: int = 2500, n_eval: int = 300):
+         max_apps: int = 2500, n_eval: int = 300, runs: str = ""):
+    """runs (for example "M1-s1,M8-s0") replaces the arms x seeds grid in train and eval."""
     import json
 
     if stage == "smoke":
@@ -213,7 +215,10 @@ def main(stage: str = "all", arms: str = "1,8", seeds: int = 2, epochs: float = 
         stats = build.remote(max_apps, n_eval, arms, "full")
         results.update(stats.pop("baseline"))
         print(json.dumps(stats, indent=2))
-    runs = [(m, s) for m in arm_ids for s in range(seeds)]
+    if runs:
+        runs = [(int(a[1:]), int(b[1:])) for a, b in (r.split("-") for r in runs.split(","))]
+    else:
+        runs = [(m, s) for m in arm_ids for s in range(seeds)]
     if stage in ("all", "train"):
         rcs = list(train.starmap([(m, s, "full", epochs) for m, s in runs]))
         bad = [r for r, rc in zip(runs, rcs) if rc != 0]
