@@ -60,6 +60,7 @@ halo_image = _with_code(
         "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
         "HF_HOME": "/mnt/halo/hf",
         "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets",
+        "TMPDIR": "/mnt/halo/tmp",
         "HALO_DATA_ROOT": "/mnt/halo",
         "HALO_IN_CONTAINER": "1",
     })
@@ -97,16 +98,8 @@ def train(arm: int, seed: int, tag: str = "full", epochs: float = 1.0, max_steps
     import os
     import whitehalo as wh
 
-    import tempfile
-
-    for sub in ("hf", "hf/datasets"):
+    for sub in ("hf", "hf/datasets", "tmp"):
         (Path("/mnt/halo") / sub).mkdir(parents=True, exist_ok=True)
-    # Parallel containers got a read-only Modal path as their temp dir; give
-    # each container its own local one before whitehalo stages its config.
-    print({k: os.environ.get(k) for k in ("TMPDIR", "TEMP", "TMP")}, tempfile.gettempdir())
-    Path("/tmp/halo").mkdir(parents=True, exist_ok=True)
-    os.environ["TMPDIR"] = "/tmp/halo"
-    tempfile.tempdir = None
     volume.reload()
     out = Path(ROOT) / tag / "adapters" / f"M{arm}-s{seed}"
     os.chdir("/workspace")
@@ -143,7 +136,9 @@ def train(arm: int, seed: int, tag: str = "full", epochs: float = 1.0, max_steps
             wh.ConfigEntry(key="report_to", value="none"),
         ) + steps,
     )
-    rc = wh.sft(cfg).returncode
+    # AutoScratch picks the largest local mount over 20 GB, which on some Modal
+    # hosts is a read-only Modal mount; keep the caches set in the image env.
+    rc = wh.sft(cfg, container=wh.ContainerOptions(scratch=wh.NoScratch())).returncode
     volume.commit()
     return rc
 
