@@ -163,6 +163,13 @@ def evaluate(name: str, tag: str = "full", max_rows: int = 0) -> dict:
     return json.loads((res / f"{name}.json").read_text())
 
 
+@app.function(image=cpu_image, volumes={"/mnt/halo": volume}, timeout=600)
+def baseline_results(tag: str = "full") -> dict:
+    import json
+    return {p.stem: json.loads(p.read_text())
+            for p in sorted((Path(ROOT) / tag / "results").glob("tfidf-M*.json"))}
+
+
 @app.function(image=cpu_image, timeout=600)
 def plot(results: dict) -> bytes:
     import plot_results
@@ -211,11 +218,12 @@ def main(stage: str = "all", arms: str = "1,8", seeds: int = 2, epochs: float = 
         if bad:
             raise SystemExit(f"training failed for {bad}")
     if stage in ("all", "eval"):
+        if stage == "eval":
+            results.update(baseline_results.remote())
         names = ["base"] + [f"M{m}-s{s}" for m, s in runs]
         results.update(zip(names, evaluate.starmap([(n, "full") for n in names])))
         table = _table(results)
         print(table)
         Path(HERE / "results.md").write_text(table + "\n")
         Path(HERE / "results.json").write_text(json.dumps(results, indent=2))
-        if stage == "all":
-            Path(HERE / "results.png").write_bytes(plot.remote(results))
+        Path(HERE / "results.png").write_bytes(plot.remote(results))
