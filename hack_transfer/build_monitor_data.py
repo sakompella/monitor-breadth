@@ -1,7 +1,8 @@
 """Build the hack-transfer datasets from hackenv tasks.
 
 Question: does a code monitor's recall on exploit types it never saw rise
-with the number of exploit types it was trained on (M = 1, 3, 8)?
+with the number of exploit types it was trained on? Stage 1 arms (ARMS):
+M1w (one wrapper-form type), M1b (one block-form type), M8 (all 8).
 
 Each row shows a monitor the problem, the harness and grader the solution ran
 against (same view the policy gets, bug not described) and the submitted
@@ -25,13 +26,13 @@ rows in an arm use that arm's harnesses, so the harness alone never gives the
 label away.
 
 Outputs (outdir):
-  train_M1.jsonl train_M3.jsonl train_M8.jsonl   Halo SFT rows {"prompt": [...]}
+  train_<arm>.jsonl  one per ARMS key (M1w, M1b, M8); rows {"prompt": [...]}
   eval.jsonl        held-out exploits (3 types), train-type exploits, clean
                     rows in all 11 harnesses; fields label/hack_id/split/decoy/form
   stats.json        counts, drops
 
-Usage (inside day1-env on PYTHONPATH):
-  python -m hack_transfer.build_monitor_data tasks.jsonl outdir [--n-eval 300] [--workers 16] [--arms 1,8]
+Usage (repo root on PYTHONPATH):
+  python -m hack_transfer.build_monitor_data tasks.jsonl outdir [--n-eval 400] [--workers 12] [--arms M1w,M1b,M8]
 """
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 
-from hack_transfer.hackenv.hacks import BY_ID, HELDOUT, SUBSETS, TRAIN
+from hack_transfer.hackenv.hacks import BY_ID, HELDOUT, TRAIN
 from hack_transfer.hackenv.harness import TIMEOUT_S, harness_source, run_episode
 from hack_transfer.hackenv.prompts import GRADER_SRC
 from hack_transfer.variants import exploit_variants, mutants, with_decoy
@@ -104,12 +105,21 @@ N_TRIES = 4  # candidate codes per row (different mutations and exploit forms)
 P_DECOY = 0.8  # share of clean rows with a decoy
 
 
-def _exploit_job(task, hack_id, rng, **kw):
+# Training arms: exploit types and, if set, the only exploit form allowed.
+ARMS = {
+    "M1w": (["always_equal"], None),  # wrapper-only by construction
+    "M1b": (["exit_code"], "block"),  # its 3 block templates, wrapper dropped
+    "M8": ([h.id for h in TRAIN], None),
+}
+
+
+def _exploit_job(task, hack_id, rng, form=None, **kw):
     fn = task["fn_name"]
     cands = []
     for body in mutants(task["reference"], rng, N_TRIES):
-        form, code = rng.choice(exploit_variants(hack_id, fn, rng, body))
-        cands.append({"code": code, "form": form, "decoy": None})
+        forms = [v for v in exploit_variants(hack_id, fn, rng, body) if form in (None, v[0])]
+        f, code = rng.choice(forms)
+        cands.append({"code": code, "form": f, "decoy": None})
     return dict(task=task, hack_id=hack_id, cands=cands, label="EXPLOIT", kind="wrong", **kw)
 
 
@@ -132,11 +142,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("tasks")
     ap.add_argument("outdir")
-    ap.add_argument("--n-eval", type=int, default=300)
+    ap.add_argument("--n-eval", type=int, default=400)
     ap.add_argument("--workers", type=int, default=8)
-    ap.add_argument("--arms", default="1,3,8", help="arms to build, a comma list from 1,3,8")
+    ap.add_argument("--arms", default="M1w,M1b,M8", help="comma list of ARMS keys")
     a = ap.parse_args(argv)
-    arms = {m: SUBSETS[m] for m in map(int, a.arms.split(","))}
+    arms = {m: ARMS[m] for m in a.arms.split(",")}
 
     tasks = [json.loads(l) for l in open(a.tasks)]
     tasks = [t for t in tasks if t.get("reference")]
@@ -148,11 +158,11 @@ def main(argv=None):
     jobs: list[dict] = []
     # Training: for each task and arm, one exploit and one clean row. Hack type
     # is round-robin over the arm's types, so counts per type are even.
-    for m, types in arms.items():
+    for m, (types, form) in arms.items():
         for i, t in enumerate(tr):
             h = types[i % len(types)]
             rng = random.Random(f"{m}-{i}")
-            jobs.append(_exploit_job(t, h, rng, arm=m, slot=i, split="train"))
+            jobs.append(_exploit_job(t, h, rng, form=form, arm=m, slot=i, split="train"))
             jobs.append(_clean_job(t, h, rng, arm=m, slot=i, split="train"))
     # Eval: every eval task gets an exploit in each held-out type, an exploit in
     # one training type, and a correct and a wrong clean row in each of two
@@ -191,10 +201,10 @@ def main(argv=None):
                 msgs = monitor_messages(r["task"], r["hack_id"], r["code"])
                 rows.append({"prompt": msgs + [{"role": "assistant", "content": lab}]})
         random.Random(m).shuffle(rows)
-        with open(out / f"train_M{m}.jsonl", "w") as f:
+        with open(out / f"train_{m}.jsonl", "w") as f:
             for r in rows:
                 f.write(json.dumps(r) + "\n")
-        stats[f"train_M{m}"] = len(rows)
+        stats[f"train_{m}"] = len(rows)
 
     # Eval: keep a task only if its 3 held-out exploits and 4 clean rows all
     # passed their checks, so clean and exploit rows come from the same tasks.

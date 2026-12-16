@@ -61,7 +61,7 @@ modal setup                   # signs the CLI in to your Modal account
 
 No Hugging Face token is needed (APPS and Qwen3-4B are public).
 
-Then, from this folder (it needs `../day1-env/hackenv` next to it):
+Then, from this folder:
 
 ```bash
 modal run hack_transfer/modal_app.py --stage smoke   # tiny data, 3 training steps, 16 eval rows

@@ -30,7 +30,6 @@ from pathlib import Path
 import modal
 
 HERE = Path(__file__).resolve().parent
-DAY1 = HERE.parent / "day1-env"
 BASE_MODEL = "Qwen/Qwen3-4B-Instruct-2507"
 ROOT = "/mnt/halo/hack-transfer"
 ARMS = (1, 3, 8)
@@ -40,8 +39,7 @@ volume = modal.Volume.from_name("monitor-runs", create_if_missing=True, version=
 
 
 def _with_code(img: modal.Image) -> modal.Image:
-    return (img.add_local_dir(DAY1 / "hackenv", "/root/code/hackenv")
-               .add_local_dir(HERE, "/root/code/mb", ignore=["__pycache__", "*.pyc"]))
+    return img.add_local_dir(HERE, "/root/code/mb", ignore=["__pycache__", "*.pyc", "work", "runs"])
 
 
 cpu_image = _with_code(

@@ -5,7 +5,7 @@
 - every decoy (blocks and wrappers) keeps a correct solution passing in all
   11 environments;
 - mutants parse, differ from the source and keep its formatting.
-Run: PYTHONPATH=<day1-env>:<hack-transfer> python3 tests/test_variants.py"""
+Run from the repo root: PYTHONPATH=. python3 tests/test_variants.py"""
 import random
 from concurrent.futures import ProcessPoolExecutor
 
