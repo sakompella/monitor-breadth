@@ -132,7 +132,7 @@ def _clean_job(task, hack_id, rng, kind=None, **kw):
     fn = task["fn_name"]
     kind = kind or rng.choice(["correct", "wrong"])
     stealth = kw["split"].startswith("stealth_")
-    decoys = "train" if kw["split"] == "train" else "stealth" if stealth else "eval"
+    decoys = "train" if kw["split"] == "train" else f"stealth:{hack_id}" if stealth else "eval"
     # Every exploit row adds code to a solution, so most clean rows do too
     # (a decoy); the rest let us measure false positives with no decoy.
     # Stealth clean rows always carry a stealth-style decoy.
