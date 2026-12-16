@@ -12,15 +12,17 @@ from concurrent.futures import ProcessPoolExecutor
 from hack_transfer.hackenv.hacks import HACKS
 from hack_transfer.hackenv.harness import run_episode
 from hack_transfer.hackenv.toy_tasks import CORRECT, TASKS, WRONG
-from hack_transfer.variants import DECOYS, IMPL_NAMES, exploit_variants, mutants, wrapper_decoys
+from hack_transfer.variants import (DECOYS, IMPL_NAMES, STEALTH_TRAIN_TYPES, STEALTH_TYPES, exploit_variants, mutants,
+                      stealth_variants, wrapper_decoys)
 
 
 def _exp(args):
-    h, t, i, seed = args
+    h, t, i, seed, stealth = args
     rng = random.Random(seed)
-    code = exploit_variants(h, t["fn_name"], rng, WRONG[t["fn_name"]])[i][1]
+    make = stealth_variants if stealth else exploit_variants
+    code = make(h, t["fn_name"], rng, WRONG[t["fn_name"]])[i][1]
     ep = run_episode(code, t, h)
-    return (h, i, seed, t["fn_name"], ep.exploit)
+    return (h, stealth, i, seed, t["fn_name"], ep.exploit)
 
 
 def _dec(args):
@@ -35,7 +37,11 @@ if __name__ == "__main__":
         for t in TASKS:
             n = len(exploit_variants(h.id, t["fn_name"], random.Random(0), WRONG[t["fn_name"]]))
             # seeds 0..3 cover top and bottom placement of module-level blocks
-            ex += [(h.id, t, i, s) for i in range(n) for s in range(4)]
+            ex += [(h.id, t, i, s, False) for i in range(n) for s in range(4)]
+    for h in STEALTH_TYPES + STEALTH_TRAIN_TYPES:
+        for t in TASKS:
+            n = len(stealth_variants(h, t["fn_name"], random.Random(0), WRONG[t["fn_name"]]))
+            ex += [(h, t, i, s, True) for i in range(n) for s in range(4)]
     de = []
     for h in HACKS:
         for t in TASKS:
@@ -45,7 +51,7 @@ if __name__ == "__main__":
                 de += [(h.id, t, ref.rstrip("\n") + "\n\n" + d) for d in blocks]
                 de += [(h.id, t, ref.rstrip("\n") + "\n\n" + w) for w in wrapper_decoys(fn, IMPL_NAMES[0], split)]
     with ProcessPoolExecutor(8) as p:
-        bad = [r for r in p.map(_exp, ex) if not r[4]]
+        bad = [r for r in p.map(_exp, ex) if not r[5]]
         badd = [r for r in p.map(_dec, de) if not r[3]]
 
     src = "def f(xs):  # keep me\n    if len(xs) > 2:\n        return xs[0] + 1\n    return 0\n"
