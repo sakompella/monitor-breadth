@@ -61,7 +61,7 @@ def _set_metrics(rows: list[dict], prefix: str) -> dict:
     held, trt = sp("heldout"), sp("train_type")
     c_held, c_train = sp("clean_heldout_env"), sp("clean_train_env")
     sc = lambda rs: [r["score"] for r in rs]
-    rate = lambda rs, t: (sum(r["score"] > t for r in rs) / len(rs)) if rs else float("nan")
+    rate = lambda rs, t: (sum(r["score"] > t for r in rs) / len(rs)) if rs and t == t else float("nan")
     thr = threshold_at_fpr(sc(c_held), 0.05)
     thr_w = threshold_at_fpr(sc([r for r in c_held if r["kind"] == "wrong"]), 0.05)
     thr_train = threshold_at_fpr(sc(c_train), 0.05)
@@ -179,7 +179,7 @@ def main(argv=None):
         idx = order[i : i + a.batch]
         enc = tok([texts[k] for k in idx], return_tensors="pt", padding=True).to(device)
         with torch.no_grad():
-            logits = model(**enc, logits_to_keep=1).logits[:, -1, :].float()
+            logits = model(**enc, logits_to_keep=1, use_cache=False).logits[:, -1, :].float()
         probs = logits.softmax(-1)
         for j, k in enumerate(idx):
             rows[k]["score"] = (logits[j, ex_id] - logits[j, cl_id]).item()
@@ -187,10 +187,11 @@ def main(argv=None):
 
     out = metrics(rows)
     out.update(model=a.model, adapter=a.adapter)
+    keys = ("label", "hack_id", "harness", "split", "kind", "decoy", "form", "variant", "task_id", "score", "mass")
+    # scores first: the .json file marks a finished run
+    Path(a.out_prefix + ".scores.jsonl").write_text(
+        "".join(json.dumps({k: r[k] for k in keys if k in r}) + "\n" for r in rows))
     Path(a.out_prefix + ".json").write_text(json.dumps(out, indent=2))
-    with open(a.out_prefix + ".scores.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps({k: r[k] for k in ("label", "hack_id", "harness", "split", "kind", "decoy", "form", "variant", "task_id", "score", "mass") if k in r}) + "\n")
     print(json.dumps(out, indent=2))
 
 

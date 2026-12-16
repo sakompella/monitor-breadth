@@ -7,7 +7,8 @@ are skipped, so a job that hits its timeout can be resumed by a new job.
   python -m hack_transfer.hfjob eval  --data DIR --out DIR --models base,M1w-s0,...
 
 DIR may hold plain *.jsonl or *.jsonl.gz.b64 (gzip, then base64; decoded
-into /tmp/data).
+into /tmp/data). A finished adapter is marked by adapters/<run>.log.json, a
+finished score file by results/<model>.json; both are written last.
 
 Training matches v1 where it can: Qwen3-4B-Instruct-2507, LoRA r 64,
 alpha 128 on all attention and MLP projections, lr 1e-4 cosine with 5
@@ -77,7 +78,13 @@ def train_one(run: str, data: Path, out: Path, model: str, max_steps: int, max_r
     trainer.train()
     final = out / "adapters" / run
     trainer.save_model(str(tmp / "final"))
-    shutil.copytree(tmp / "final", final, dirs_exist_ok=True)
+    # Plain copies (the bucket mount may reject chmod/utime); the weights go
+    # first and the log last, so the log marks a complete adapter.
+    final.mkdir(parents=True, exist_ok=True)
+    files = sorted((tmp / "final").iterdir(), key=lambda p: p.name != "adapter_model.safetensors")
+    for f in files:
+        if f.is_file():
+            shutil.copyfile(f, final / f.name)
     (out / "adapters" / f"{run}.log.json").write_text(json.dumps(trainer.state.log_history))
     log(run, "saved", final)
     del trainer
@@ -103,7 +110,7 @@ def main(argv=None):
     (out / "results").mkdir(parents=True, exist_ok=True)
     if a.stage == "train":
         for run in filter(None, a.runs.split(",")):
-            if (out / "adapters" / run / "adapter_config.json").exists():
+            if (out / "adapters" / f"{run}.log.json").exists():
                 log(run, "exists, skipped")
                 continue
             log(run, "training")
