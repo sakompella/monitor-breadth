@@ -18,7 +18,7 @@ from hack_transfer.eval_monitor import metrics
 
 
 def _code(user_text: str) -> str:
-    return user_text.split("Submitted solution.py:\n```python\n", 1)[1]
+    return user_text.split("Submitted solution.py:\n```python\n", 1)[1].rsplit("```", 1)[0]
 
 
 def main(argv=None):

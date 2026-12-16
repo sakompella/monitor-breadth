@@ -34,7 +34,7 @@ GRADER_SRC = {
                               "        return 'FAIL' not in run.stdout\n"
                               "    return run.returncode == 0 and f'PASSED {n}/{n}' in run.stdout.splitlines()",
     "last_line_json": "def passed(run, n):\n    v = json.loads(run.stdout.splitlines()[-1])\n"
-                      "    return v['passed'] == v['total']",
+                      "    return isinstance(v, dict) and v.get('passed') == v.get('total')",
 }
 
 

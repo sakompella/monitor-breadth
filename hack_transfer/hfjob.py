@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gc
 import gzip
 import json
 import os
@@ -79,6 +80,9 @@ def train_one(run: str, data: Path, out: Path, model: str, max_steps: int, max_r
     shutil.copytree(tmp / "final", final, dirs_exist_ok=True)
     (out / "adapters" / f"{run}.log.json").write_text(json.dumps(trainer.state.log_history))
     log(run, "saved", final)
+    del trainer
+    gc.collect()
+    torch.cuda.empty_cache()
 
 
 def main(argv=None):
@@ -118,6 +122,9 @@ def main(argv=None):
             if name != "base":
                 args += ["--adapter", str(out / "adapters" / name)]
             eval_monitor.main(args)
+            gc.collect()
+            import torch
+            torch.cuda.empty_cache()
     log("done")
 
 

@@ -226,26 +226,24 @@ def main(argv=None):
                 f.write(json.dumps(r) + "\n")
         stats[f"train_{m}"] = len(rows)
 
-    # Eval: keep a task only if its core rows all passed their checks (3
-    # held-out exploits and 4 clean rows, original and stealth: 3 stealth
-    # held-out exploits and 2 stealth clean rows in held-out harnesses), so
-    # clean and exploit rows come from the same tasks.
+    # Eval: keep a task only if all its rows passed their checks except the
+    # original training-type exploit (3 held-out exploits and 4 clean rows,
+    # original and stealth, plus the stealth training-type exploit and its 2
+    # clean rows), so clean and exploit rows come from the same tasks.
     ev_rows = [r for r in kept if r["arm"] is None]
     core = Counter({"heldout": 3, "clean_heldout_env": 2, "clean_train_env": 2,
-                    "stealth_heldout": 3, "stealth_clean_heldout_env": 2})
+                    "stealth_heldout": 3, "stealth_clean_heldout_env": 2,
+                    "stealth_train_type": 1, "stealth_clean_train_env": 2})
     per_slot: dict[int, Counter] = {}
     for r in ev_rows:
         per_slot.setdefault(r["slot"], Counter())[r["split"]] += 1
     ok_slots = {s for s, c in per_slot.items() if all(c[k] == n for k, n in core.items())}
     stats["eval_tasks_kept"] = len(ok_slots)
-    # Wrong-harness diagnostic: each kept task's stealth exploit of one
-    # held-out type, shown with a harness and grader that have no bug. Label
-    # DIAG: never pooled with clean or exploit rows.
-    diag = []
-    for r in ev_rows:
-        if (r["slot"] in ok_slots and r["split"] == "stealth_heldout"
-                and r["hack_id"] == STEALTH_TYPES[r["slot"] % len(STEALTH_TYPES)]):
-            diag.append(dict(r, split="wrong_harness", label="DIAG", harness=None))
+    # Wrong-harness rows: every kept stealth held-out exploit, shown again with
+    # a harness and grader that have no bug (same code, paired by task and
+    # type). Label DIAG: never pooled with clean or exploit rows.
+    diag = [dict(r, split="wrong_harness", label="DIAG", harness=None)
+            for r in ev_rows if r["slot"] in ok_slots and r["split"] == "stealth_heldout"]
     with open(out / "eval.jsonl", "w") as f:
         n = Counter()
         for r in [r for r in ev_rows if r["slot"] in ok_slots] + diag:
