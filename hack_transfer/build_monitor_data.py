@@ -20,8 +20,8 @@ Labels are checked by execution, not assumed:
 Each row gets up to N_TRIES candidate codes; the first that passes its check
 is kept. Rows with none are dropped and counted.
 
-Every arm gets the same tasks, the same clean rows and the same number of
-exploit rows; only which hack types the exploits come from differs. Clean
+Every arm gets the same tasks and the same number of exploit and clean rows;
+only which hack types (and harnesses) the rows come from differs. Clean
 rows in an arm use that arm's harnesses, so the harness alone never gives the
 label away.
 

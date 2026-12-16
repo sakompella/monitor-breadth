@@ -45,7 +45,7 @@ recall at 5% false positives 0.18 and 0.34.
   logit(CLEAN); AUROC, recall at 5% false positives per held-out type, false
   positives on decoy, correct and wrong clean rows.
 - `plot_results.py`: the one plot (held-out recall vs training types).
-- `modal_app.py`: smoke, build, train, eval, plot.
+- `modal_app.py`: the v1 Modal + Halo pipeline; removed in stage 1, see tag `v1-modal`.
 - `tests/test_variants.py`: every exploit form exploits its own environment
   around a wrong solution, top and bottom placement; every decoy keeps a
   correct solution passing in all 11 environments (Dec 15: 544 + 748 cases).
