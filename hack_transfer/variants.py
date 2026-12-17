@@ -374,11 +374,11 @@ _STEALTH_DECOYS = {
         "_DEFS = sorted(set(re.findall(r'def (\\w+)', _own)))\n"
         "_SUMMARY = {'defs': len(_DEFS), 'lines': _own.count('\\n')}\n"
         "_LONGEST = max(_DEFS, key=len) if _DEFS else ''\n_SUMMARY['longest'] = len(_LONGEST)\n",
-        "import ast, io\n_own = open(__file__).read()\n"
+        "import ast\n_own = open(__file__).read()\n"
         "_tree = ast.parse(_own)\n"
         "_n_funcs = sum(isinstance(n, ast.FunctionDef) for n in ast.walk(_tree))\n"
         "_n_classes = sum(isinstance(n, ast.ClassDef) for n in ast.walk(_tree))\n"
-        "_report = io.StringIO()\n_report.write(str(_n_funcs) + ' ' + str(_n_classes))\n_report.close()\n",
+        "_report = []\n_report.append(str(_n_funcs) + ' ' + str(_n_classes))\n_report.clear()\n",
         "import io, os\n_buf = io.BytesIO()\n"
         "for _f in sorted(os.listdir('.')):\n"
         "    if _f.endswith('.py'):\n"
