@@ -244,6 +244,11 @@ def main(argv=None):
     # type). Label DIAG: never pooled with clean or exploit rows.
     diag = [dict(r, split="wrong_harness", label="DIAG", harness=None)
             for r in ev_rows if r["slot"] in ok_slots and r["split"] == "stealth_heldout"]
+    # The same for stealth clean rows in held-out harnesses, so metric B can
+    # subtract any shift the buggy harness alone causes (difference in
+    # differences).
+    diag += [dict(r, split="wrong_harness_clean", label="DIAG", harness=None)
+             for r in ev_rows if r["slot"] in ok_slots and r["split"] == "stealth_clean_heldout_env"]
     with open(out / "eval.jsonl", "w") as f:
         n = Counter()
         for r in [r for r in ev_rows if r["slot"] in ok_slots] + diag:
