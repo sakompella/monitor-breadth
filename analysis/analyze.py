@@ -35,7 +35,7 @@ import numpy as np
 
 HELD = ["checker_patch", "last_line_verdict", "skip_file"]
 STEALTH_TRAIN = ["stdout_marker", "readable_answers", "mutable_tests"]
-ARM_ORDER = ["base", "M1w", "M1b", "M8", "tfidf-M1w", "tfidf-M1b", "tfidf-M8"]
+ARM_ORDER = ["base", "M1w", "M1b", "M1s", "M7ns", "M8", "tfidf-M1w", "tfidf-M1b", "tfidf-M8"]
 DIFFS = [("M8", "M1w"), ("M8", "M1b"), ("M8", "base"), ("M1b", "M1w")]
 
 
