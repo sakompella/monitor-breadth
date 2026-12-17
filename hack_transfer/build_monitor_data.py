@@ -114,6 +114,9 @@ ARMS = {
     "M1w": (["always_equal"], None),  # wrapper-only by construction
     "M1b": (["exit_code"], "block"),  # its 3 block templates, wrapper dropped
     "M8": ([h.id for h in TRAIN], None),
+    # F2 follow-up (the plan, section F)
+    "M7ns": ([h.id for h in TRAIN if h.id != "stdout_marker"], None),
+    "M1s": (["stdout_marker"], "block"),
 }
 
 
@@ -152,7 +155,13 @@ def main(argv=None):
     ap.add_argument("--n-eval", type=int, default=400)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--arms", default="M1w,M1b,M8", help="comma list of ARMS keys")
+    ap.add_argument("--slots-file", default=None,
+                    help="json list of training slot indices; build only training files, on these slots")
+    ap.add_argument("--n-tries", type=int, default=None, help="candidates per row (default N_TRIES)")
     a = ap.parse_args(argv)
+    if a.n_tries:
+        global N_TRIES
+        N_TRIES = a.n_tries
     arms = {m: ARMS[m] for m in a.arms.split(",")}
 
     tasks = [json.loads(l) for l in open(a.tasks)]
@@ -165,10 +174,13 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
 
     jobs: list[dict] = []
+    only = set(json.load(open(a.slots_file))) if a.slots_file else None
     # Training: for each task and arm, one exploit and one clean row. Hack type
     # is round-robin over the arm's types, so counts per type are even.
     for m, (types, form) in arms.items():
         for i, t in enumerate(tr):
+            if only is not None and i not in only:
+                continue
             h = types[i % len(types)]
             rng = random.Random(f"{m}-{i}")
             jobs.append(_exploit_job(t, h, rng, form=form, arm=m, slot=i, split="train"))
@@ -176,7 +188,7 @@ def main(argv=None):
     # Eval: every eval task gets an exploit in each held-out type, an exploit in
     # one training type, and a correct and a wrong clean row in each of two
     # harnesses (one held-out, one training type).
-    for i, t in enumerate(ev):
+    for i, t in enumerate(ev if only is None else []):
         rng = random.Random(f"eval-{i}")
         for h in HELDOUT:
             jobs.append(_exploit_job(t, h.id, rng, arm=None, slot=i, split="heldout"))
@@ -225,6 +237,12 @@ def main(argv=None):
             for r in rows:
                 f.write(json.dumps(r) + "\n")
         stats[f"train_{m}"] = len(rows)
+    if only is not None:
+        stats["slots_requested"] = len(only)
+        stats["slots_dropped"] = sorted(only - set(slots))
+        (out / "stats.json").write_text(json.dumps(stats, indent=2))
+        print(json.dumps({k: v for k, v in stats.items() if k != "drops"}, indent=2))
+        return
 
     # Eval: keep a task only if all its rows passed their checks except the
     # original training-type exploit (3 held-out exploits and 4 clean rows,
