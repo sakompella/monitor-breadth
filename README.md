@@ -3,7 +3,8 @@
 **Current state (Dec 25):** this README describes v1 (Modal + Halo, tag
 `v1-modal`; `modal_app.py` was removed). Stage 1 and the F2 follow-up ran on
 HF Jobs with `hfjob.py`: see the plan (plans and pre-registration),
-results/RESULTS.md, results/RESULTS.md and WRITEUP-STAGE1.md. The v1 text below is
+results/RESULTS.md, results/RESULTS.md and WRITEUP-STAGE1.md. Real hacks, the fresh
+threshold test and harness reading: the plan and results/RESULTS.md. The v1 text below is
 kept as the record of that run.
 
 Question: if you fine-tune a small model to flag code that games a test grader,
