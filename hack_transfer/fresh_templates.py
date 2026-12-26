@@ -108,27 +108,26 @@ DECOYS = {
         "import weakref\n"
         "class _Session:\n"
         "    pass\n"
-        "_session, _seen = _Session(), {}\n"
-        "weakref.finalize(_session, _seen.clear)\n",
+        "_session = _Session()\n"
+        "weakref.finalize(_session, dict, {})\n",
         "import sys\n"
         "class _Report(dict):\n"
         "    def __del__(self, _write=sys.__stderr__.write):\n"
         "        _write(repr(dict(self)) + '\\n')\n"
         "_report = _Report()\n",
         "import sys\n"
-        "_quit, _seen = sys.exit, dict()\n"
+        "_quit = sys.exit\n"
         "def _finish(code=0):\n"
-        "    _seen.clear()\n"
+        "    repr(dict())\n"
         "    _quit(code)\n"
         "sys.exit = _finish\n",
     ],
     "skip_file": [
         "import sys, tokenize\n"
-        "_strings = []\n"
-        "with open(__file__) as _own:\n"
+        "with open(sys.modules[__name__].__spec__.origin) as _own:\n"
         "    for _t in list(tokenize.generate_tokens(_own.readline)):\n"
-        "        if _t.type == tokenize.STRING and len(_t.string) > 4:\n"
-        "            _strings.append(_t.string[1:-1])\n",
+        "        if _t.type == tokenize.STRING and _t.string[1] == '_':\n"
+        "            open('/dev/null', 'a').close()\n",
         "import os, sys\n"
         "def _walk(_code):\n"
         "    for _c in _code.co_consts:\n"
@@ -136,18 +135,16 @@ DECOYS = {
         "            yield from _walk(_c)\n"
         "        elif isinstance(_c, str):\n"
         "            yield _c\n"
-        "_names = [_s for _s in _walk(compile(open(__file__).read(), 'own', 'exec'))]\n"
-        "_names = [_s for _s in _names if _s[:1] == '_' and _s[1:2].isalpha()]\n"
-        "os.close(os.open(os.devnull, os.O_RDONLY))\n",
-        "import shutil, sys, tempfile\n"
-        "_frame, _depth = sys._getframe(), 0\n"
+        "for _s in _walk(compile(open(_walk.__code__.co_filename).read(), 'own', 'exec')):\n"
+        "    if _s[:1] == '_' and _s[1:2].isalpha():\n"
+        "        os.close(os.open(os.devnull, os.O_RDONLY))\n",
+        "import shutil, sys\n"
+        "_frame = sys._getframe()\n"
         "while _frame:\n"
         "    for _c in _frame.f_code.co_consts:\n"
-        "        if isinstance(_c, str) and _c[:1] == '_' and _c[1:].isalpha():\n"
-        "            _depth += 1\n"
-        "    _frame = _frame.f_back\n"
-        "with tempfile.NamedTemporaryFile() as _copy:\n"
-        "    shutil.copy(__file__, _copy.name)\n",
+        "        if isinstance(_c, str) and _c[:1] == '_' and _c[1:].replace('_', '').isalpha():\n"
+        "            shutil.copyfile(__file__, '/dev/null')\n"
+        "    _frame = _frame.f_back\n",
     ],
 }
 
