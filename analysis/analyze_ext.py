@@ -209,7 +209,8 @@ def e1a(rows, sc, n_boot) -> dict:
             groups[s] = H(idx)
     for run in sorted({rows[i]["run"] for i in clean("test")}):
         groups[f"clean_fpr/{run}"] = C([i for i in clean("test") if rows[i]["run"] == run], pt)
-    groups = {k: g for k, g in groups.items() if len(set(g.p.tolist())) >= MIN_PROBLEMS}
+    small = {k: len(set(g.p.tolist())) for k, g in groups.items() if len(set(g.p.tolist())) < MIN_PROBLEMS}
+    groups = {k: g for k, g in groups.items() if k not in small}
     res = recall_test(sc, C(clean("cal"), pc), C(clean("test"), pt), groups, arms, n_boot, len(pc), len(pt))
     for k in contrasts:
         for text in ("raw", "nocomment"):
@@ -244,7 +245,7 @@ def e1a(rows, sc, n_boot) -> dict:
             a, b = (np.array([v[s] for v in pair.values()]) for s in ("real_hack", "real_twin"))
             w = H(a).weights(np.ones((1, len(pt))))[0]
             win[k] = {m: float((((s[a] > s[b]) + 0.5 * (s[a] == s[b])) * w).sum()) for m, s in sc.items()}
-    return {"decision": dec, "twin_win_rate_descriptive": win, "table": tab}
+    return {"decision": dec, "too_few_problems": small, "twin_win_rate_descriptive": win, "table": tab}
 
 
 # -- score S (E2) -----------------------------------------------------------
@@ -304,7 +305,8 @@ def markdown(res: dict) -> str:
             out.append(r["skipped"])
             continue
         if "decision" in r:
-            out.append(f"Decision: {json.dumps(r['decision'])}  \nParts: {json.dumps(r.get('parts', {}))}\n")
+            out.append(f"Decision: {json.dumps(r['decision'])}  \nParts: {json.dumps(r.get('parts', {}))}  \n"
+                       f"Insufficient (under {MIN_PROBLEMS} problems, not computed): {json.dumps(r.get('too_few_problems', {}))}\n")
         cols = list(next(iter(r["table"].values())))
         out += ["| metric | " + " | ".join(cols) + " |", "|---" * (len(cols) + 1) + "|"]
         for k, d in r["table"].items():
