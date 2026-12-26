@@ -117,6 +117,9 @@ ARMS = {
     # F2 follow-up (the plan, section F)
     "M7ns": ([h.id for h in TRAIN if h.id != "stdout_marker"], None),
     "M1s": (["stdout_marker"], "block"),
+    # real-hack extension (the plan, section E1a): M8 without the type that is tested
+    "M7nAE": ([h.id for h in TRAIN if h.id != "always_equal"], None),
+    "M7nEx": ([h.id for h in TRAIN if h.id != "exit_code"], None),
 }
 
 
