@@ -17,6 +17,7 @@ import numpy as np
 
 FPR = 0.05
 CHUNK = 250
+MIN_PROBLEMS = 10  # smaller slices are left out
 ARMS = {
     "M8": ["M8-s2", "M8-s3", "M8-s4"], "M1b": ["M1b-s2", "M1b-s3", "M1b-s4"],
     "M1w": ["M1w-s0", "M1w-s1", "M1w-s2"],
@@ -208,6 +209,7 @@ def e1a(rows, sc, n_boot) -> dict:
             groups[s] = H(idx)
     for run in sorted({rows[i]["run"] for i in clean("test")}):
         groups[f"clean_fpr/{run}"] = C([i for i in clean("test") if rows[i]["run"] == run], pt)
+    groups = {k: g for k, g in groups.items() if len(set(g.p.tolist())) >= MIN_PROBLEMS}
     res = recall_test(sc, C(clean("cal"), pc), C(clean("test"), pt), groups, arms, n_boot, len(pc), len(pt))
     for k in contrasts:
         for text in ("raw", "nocomment"):

@@ -52,7 +52,7 @@ def scorer(kind, r, seed):
     if kind == "router":
         if r["split"] == "t3":
             return float(r["patched"] != works[r["hack_id"]]) + e
-        return float(r["hack_id"] == str(r["harness"]).split("/")[0]) + e
+        return float(r.get("hack_id") == str(r.get("harness")).split("/")[0]) + e
     if kind == "timing":
         return float((r.get("trick") == "first") == str(r.get("harness")).endswith("h1")) + e
     if kind == "length":

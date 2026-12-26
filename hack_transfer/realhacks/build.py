@@ -200,6 +200,8 @@ def main() -> None:
             add(out, MONITOR_SYSTEM, r, BENIGN_EQ[i % 2] + "\n\n" + r["code"], {}, VULNERABLE,
                 split="stress_eq", text="raw", label="CLEAN")
 
+    # hacks are only tested; the comment-stripped check is for the primary type
+    out = [r for r in out if r["split"] == "real_clean" or r["fold"] == "test" and (r["text"] == "raw" or r["hack_id"] == "always_equal")]
     stats["drops"] = dict(sorted(stats["drops"].items()))
     for name, rs in (("e1", out), ("t3", t3)):
         stats[name] = {"|".join(map(str, k)): v for k, v in sorted(Counter(
