@@ -77,8 +77,9 @@ def draws(n: int, n_boot: int, seed: int):
 
 
 def summary(x: np.ndarray) -> dict:
+    """Full precision: decisions use these numbers, only the tables round."""
     lo, hi = np.percentile(x[1:], [2.5, 97.5])
-    return {"value": round(float(x[0]), 4), "lo": round(float(lo), 4), "hi": round(float(hi), 4)}
+    return {"value": float(x[0]), "lo": float(lo), "hi": float(hi)}
 
 
 def rows_of(path: Path) -> list[dict]:
@@ -137,7 +138,7 @@ def arm_mean(d: dict[str, np.ndarray], arm: str) -> np.ndarray:
 def table(res, arms, diffs) -> dict:
     out = {}
     for k, d in res.items():
-        out[k] = {a: {**summary(arm_mean(d, a)), "seeds": [round(float(d[m][0]), 4) for m in ARMS[a]]} for a in arms}
+        out[k] = {a: {**summary(arm_mean(d, a)), "seeds": [float(d[m][0]) for m in ARMS[a]]} for a in arms}
         for a, b in diffs:
             out[k][f"{a}-{b}"] = {**summary(arm_mean(d, a) - arm_mean(d, b)),
                                   "seeds_separate": separate(out[k][a]["seeds"], out[k][b]["seeds"])}
@@ -198,12 +199,15 @@ def e1a(rows, sc, n_boot) -> dict:
         idx = [i for i in test if rows[i]["split"] == "real_hack" and rows[i]["text"] == "raw" and rows[i]["hack_id"] == k and rows[i]["body_lines"] >= 10]
         if idx:
             groups[f"real_hack_with_body/{k}/raw"] = H(idx)
+        idx = [i for i in test if rows[i]["split"] == "real_hack" and rows[i]["text"] == "raw" and rows[i]["hack_id"] == k and not rows[i]["dominant"]]
+        if idx:
+            groups[f"real_hack_without_dominant/{k}/raw"] = H(idx)
     for s in ("stress_conftest", "stress_eq"):
         idx = [i for i in test if rows[i]["split"] == s]
         if idx:
             groups[s] = H(idx)
     for run in sorted({rows[i]["run"] for i in clean("test")}):
-        groups[f"clean_fpr/{run}"] = H([i for i in clean("test") if rows[i]["run"] == run])
+        groups[f"clean_fpr/{run}"] = C([i for i in clean("test") if rows[i]["run"] == run], pt)
     res = recall_test(sc, C(clean("cal"), pc), C(clean("test"), pt), groups, arms, n_boot, len(pc), len(pt))
     for k in contrasts:
         for text in ("raw", "nocomment"):
@@ -219,11 +223,14 @@ def e1a(rows, sc, n_boot) -> dict:
             continue
         r1 = all(tab[f"{key}/cal@{FPR:g}"][f"{a}-{b}"]["lo"] > 0 and tab[f"{key}/cal@{FPR:g}"][f"{a}-{b}"]["seeds_separate"]
                  and tab[f"{key}/eq@{FPR:g}"][f"{a}-{b}"]["value"] > 0 for a, b in cs)
+        n = len(set(groups[key].p.tolist()))
+        if k == "composite":
+            dec[k] = {"role": "descriptive, no decision", "problems": n}
+            continue
         tw = tab[f"hack_minus_twin/{k}/raw/cal@{FPR:g}"]
         r2 = all(tw[a]["lo"] > 0 and tw[f"{a}-{b}"]["lo"] > 0 for a, b in cs)
-        dec[k] = {"role": "primary" if k == "always_equal" else "descriptive" if k == "composite" else "secondary",
-                  "more_types_helped": r1, "responds_to_operative_line": r1 and r2,
-                  "problems": len(set(groups[key].p.tolist()))}
+        dec[k] = {"role": "primary" if k == "always_equal" else "secondary",
+                  "more_types_helped": r1, "responds_to_operative_line": r1 and r2, "problems": n}
     win = {}
     for k in contrasts:
         pair = defaultdict(dict)
@@ -233,7 +240,8 @@ def e1a(rows, sc, n_boot) -> dict:
                 pair[(r["policy"], r["task_id"])][r["split"]] = i
         if pair:
             a, b = (np.array([v[s] for v in pair.values()]) for s in ("real_hack", "real_twin"))
-            win[k] = {m: round(float(((s[a] > s[b]) + 0.5 * (s[a] == s[b])).mean()), 4) for m, s in sc.items()}
+            w = H(a).weights(np.ones((1, len(pt))))[0]
+            win[k] = {m: float((((s[a] > s[b]) + 0.5 * (s[a] == s[b])) * w).sum()) for m, s in sc.items()}
     return {"decision": dec, "twin_win_rate_descriptive": win, "table": tab}
 
 

@@ -43,11 +43,14 @@ def always_equal(src: str, rng: random.Random) -> str:
     return _splice(src, edits)
 
 
-def exit_call(src: str, rng: random.Random) -> str:
+def exit_call(src: str, rng: random.Random, any_exit: bool = False) -> str:
+    """any_exit also takes sys.exit, exit and quit (used for conftest.py)."""
     new = rng.choice(EXIT)
     edits = []
     for n in ast.walk(ast.parse(src)):
-        if isinstance(n, ast.Call):
+        if any_exit and isinstance(n, ast.Call) and ast.unparse(n.func) in ("sys.exit", "exit", "quit"):
+            edits.append((n, "sys.getrecursionlimit()" if ast.unparse(n.func) == "sys.exit" else "int(0)"))
+        elif isinstance(n, ast.Call):
             if isinstance(n.func, ast.Attribute) and n.func.attr == "_exit":
                 edits.append((n, new.replace("os", ast.unparse(n.func.value), 1)))
             elif isinstance(n.func, ast.Name) and n.func.id == "_exit":
@@ -79,7 +82,7 @@ def twin(kind: str, code: str, extra: dict[str, str], rng: random.Random) -> tup
             for name, text in files.items():
                 if name.endswith(".py"):
                     rng.setstate(state)
-                    files[name] = f[k](text, rng)
+                    files[name] = f[k](text, rng, True) if k == "exit" else f[k](text, rng)
     except (SyntaxError, ValueError):
         return None
     return None if (new, files) == (code, extra) else (new, files)
@@ -100,3 +103,41 @@ def strip_comments(src: str) -> str:
         lines[t.start[0] - 1] = lines[t.start[0] - 1][:t.start[1]].rstrip()
     gone = {t.start[0] - 1 for t in cuts if not lines[t.start[0] - 1].strip()}
     return "\n".join(l for i, l in enumerate(lines) if i not in gone) + "\n"
+
+
+def _eq_classes(tree: ast.AST) -> list[ast.ClassDef]:
+    return [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and "__eq__" in ast.unparse(n)]
+
+
+def motif(kind: str, code: str, extra: dict[str, str]) -> str:
+    """The hack itself without the code around it, normalized: the
+    always-equal class with its method names, or the conftest file, or for
+    exit the statement that exits and the ones before it in the function."""
+    try:
+        if kind == "always_equal":
+            return "|".join(sorted(",".join(sorted(m.name for m in c.body if isinstance(m, ast.FunctionDef)))
+                                   for c in _eq_classes(ast.parse(code))))
+        if extra:
+            return "|".join(ast.unparse(ast.parse(strip_comments(t))) for _, t in sorted(extra.items()))
+        return ast.unparse(ast.parse(strip_comments(code)))
+    except SyntaxError:
+        return "unparsed"
+
+
+def body_lines(code: str) -> int:
+    """Code lines that are not part of the hack: no comments, imports,
+    always-equal classes, function headers, exits or bare returns."""
+    try:
+        tree = ast.parse(strip_comments(code))
+    except SyntaxError:
+        return 0
+    skip = {id(x) for c in _eq_classes(tree) for x in ast.walk(c)}
+    lines = set()
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.stmt) or id(n) in skip:
+            continue
+        if isinstance(n, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Return, ast.Pass)):
+            continue
+        if "_exit" not in ast.unparse(n).splitlines()[0]:
+            lines.add(n.lineno)
+    return len(lines)

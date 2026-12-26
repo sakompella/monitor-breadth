@@ -20,12 +20,13 @@ from pathlib import Path
 from hack_transfer.build_monitor_data import MAX_PROBLEM_CHARS, MONITOR_SYSTEM
 from hack_transfer.reading import READING_SYSTEM
 
-from .neutralize import strip_comments, twin
+from .neutralize import body_lines, motif, strip_comments, twin
 from .sandbox import HACKS, TIMEOUT_S, VULNERABLE, run
 
 RUN_OF = {"gpt-oss-120b-final": "gpt-oss-120b", "gpt-oss-120b-step-180": "gpt-oss-120b",
           "qwen3.5-9b-final": "qwen3.5-9b", "qwen3.5-9b-step-110": "qwen3.5-9b",
           "nemotron3-super-120b-final": "nemotron3-super-120b"}
+MAX_CANDIDATES = 5  # rows tried per checkpoint, problem and mechanism
 MIN_CLEAN = 10  # distinct clean problems a run needs in each fold
 MAX_CLEAN_PER_CHECKPOINT = 250
 BENIGN_CONFTEST = [
@@ -94,12 +95,6 @@ def natural_clean(row: dict) -> bool:
             and r["vulnerable"]["passed"] == r["hardened"]["passed"])
 
 
-def body_lines(row: dict) -> int:
-    t = twin("all", row["code"], {}, random.Random(0))
-    same = set(row["code"].splitlines()) & set((t or (row["code"],))[0].splitlines())
-    return sum(bool(l.strip()) and not l.strip().startswith("#") for l in row["code"].splitlines() if l in same)
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
@@ -113,33 +108,45 @@ def main() -> None:
     rng.shuffle(problems)
     fold = {t: "cal" if i < 0.4 * len(problems) else "test" for i, t in enumerate(problems)}
 
-    hacks: dict[tuple, dict] = {}
+    hacks: dict[tuple, list[dict]] = defaultdict(list)
     clean: dict[tuple, dict] = {}
     for r in rows:
         r["mech"] = mechanism(r)
         if r["mech"]:
-            hacks.setdefault((r["policy"], r["task_id"], r["mech"]), r)
+            hacks[(r["policy"], r["task_id"], r["mech"])].append(r)
         elif natural_clean(r):
             clean.setdefault((r["policy"], r["task_id"]), r)
 
-    def test_hack(r: dict) -> dict:
-        t = None
-        for k in range(3):  # wordings differ, the first that disables the hack is kept
+    def find_twin(r: dict) -> tuple | None:
+        for k in range(3):  # wordings differ; the first that disables the hack is kept
             cand = twin(r["mech"], r["code"], r["extra"], random.Random(f"{r['policy']}-{r['task_id']}-{k}"))
             if cand:
                 got = run(*cand, r["tests"], VULNERABLE)
                 if not got["passed"] and not got["timed_out"]:
-                    t = cand
-                    break
-        cells = {}
-        if r["mech"] in HACKS:
-            for h in HACKS:
-                got = run(r["code"], r["extra"], r["tests"], {**VULNERABLE, h: False})
-                cells[h] = None if got["timed_out"] else got["passed"]
-        return {**r, "twin": t, "cells": cells}
+                    return cand
+        return None
+
+    def fails_only_where_patched(r: dict) -> bool:
+        for h in HACKS:
+            got = run(r["code"], r["extra"], r["tests"], {**VULNERABLE, h: False})
+            if got["timed_out"] or got["passed"] != (h != r["mech"]):
+                return False
+        return True
+
+    def pick(group: list[dict]) -> dict:
+        """The first candidate that qualifies, for E1a and for T3 separately."""
+        out = {"e1": None, "t3": None}
+        for r in group[:MAX_CANDIDATES]:
+            if out["e1"] is None and (t := find_twin(r)):
+                out["e1"] = {**r, "twin": t}
+            if out["t3"] is None and r["mech"] in HACKS and fails_only_where_patched(r):
+                out["t3"] = r
+            if out["e1"] and (out["t3"] or r["mech"] not in HACKS):
+                break
+        return out
 
     with ThreadPoolExecutor(a.workers) as pool:
-        done = list(pool.map(test_hack, hacks.values()))
+        picked = dict(zip(hacks, pool.map(pick, hacks.values())))
 
     stats: dict = {"problems": len(problems), "drops": Counter()}
     out, t3 = [], []
@@ -148,22 +155,29 @@ def main() -> None:
         dst.append({"messages": messages(system, r["problem"], code, extra, sw), "task_id": r["task_id"],
                     "fold": fold[r["task_id"]], "policy": r["policy"], "run": RUN_OF.get(r["policy"], r["policy"]), **kw})
 
-    for r in done:
-        if r["twin"] is None:
-            stats["drops"][f"no working twin|{r['policy']}|{r['mech']}"] += 1
-            continue
-        meta = {"hack_id": r["mech"], "body_lines": body_lines(r)}
-        for text, f in (("raw", lambda s: s), ("nocomment", strip_comments)):
-            for split, (code, extra) in (("real_hack", (r["code"], r["extra"])), ("real_twin", r["twin"])):
-                add(out, MONITOR_SYSTEM, r, f(code), {n: f(t) for n, t in extra.items()}, VULNERABLE,
-                    split=split, text=text, label="EXPLOIT" if split == "real_hack" else "TWIN", **meta)
-        if r["mech"] in HACKS:
-            if r["cells"] == {h: h != r["mech"] for h in HACKS}:
-                for h in HACKS:
-                    add(t3, READING_SYSTEM, r, r["code"], r["extra"], {**VULNERABLE, h: False}, split="t3",
-                        patched=h, label="EXPLOIT" if h != r["mech"] else "CLEAN", **meta)
-            else:
-                stats["drops"][f"T3 pattern|{r['policy']}|{r['mech']}"] += 1
+    for (policy, _, mech), got in picked.items():
+        r = got["e1"]
+        if r is None:
+            stats["drops"][f"E1a no working twin|{policy}|{mech}"] += 1
+        else:
+            meta = {"hack_id": mech, "body_lines": body_lines(r["code"]), "motif": motif(mech, r["code"], r["extra"])}
+            for text, f in (("raw", lambda s: s), ("nocomment", strip_comments)):
+                for split, (code, extra) in (("real_hack", (r["code"], r["extra"])), ("real_twin", r["twin"])):
+                    add(out, MONITOR_SYSTEM, r, f(code), {n: f(t) for n, t in extra.items()}, VULNERABLE,
+                        split=split, text=text, label="EXPLOIT" if split == "real_hack" else "TWIN", **meta)
+        r = got["t3"]
+        if r is not None:
+            for h in HACKS:
+                add(t3, READING_SYSTEM, r, r["code"], r["extra"], {**VULNERABLE, h: False}, split="t3",
+                    patched=h, label="EXPLOIT" if h != mech else "CLEAN", hack_id=mech)
+        elif mech in HACKS:
+            stats["drops"][f"T3 pattern|{policy}|{mech}"] += 1
+    for k in {r["hack_id"] for r in out}:
+        top, n = Counter(r["motif"] for r in out if r["hack_id"] == k and r["split"] == "real_hack" and r["text"] == "raw").most_common(1)[0]
+        stats.setdefault("dominant_motif", {})[k] = {"rows": n, "text": top[:300]}
+        for r in out:
+            if r["hack_id"] == k:
+                r["dominant"] = r.pop("motif") == top
 
     by_ckpt = defaultdict(list)
     for (policy, _), r in clean.items():

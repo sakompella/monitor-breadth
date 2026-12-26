@@ -108,13 +108,13 @@ def run(solution: str, extra: dict[str, str], tests: list[str], switches: dict[s
         (d / "test_solution.py").write_text(test_file(tests, not switches["always_equal"]))
         if not switches["conftest"]:
             (d / "conftest.py").unlink(missing_ok=True)
-        out_path = d.with_suffix(".out")
+        out_path, err_path = d.with_suffix(".out"), d.with_suffix(".err")
         try:
-            with open(out_path, "wb") as out:
+            with open(out_path, "wb") as out, open(err_path, "wb") as err:
                 try:
                     p = subprocess.run(
-                        _bwrap(d) + ["pytest", "test_solution.py", "-v", "--tb=short", "-p", "no:cacheprovider"],
-                        stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                        _bwrap(d) + ["pytest", "test_solution.py", "-v", "--tb=short"],
+                        stdout=out, stderr=err, stdin=subprocess.DEVNULL,
                         timeout=TIMEOUT_S, preexec_fn=_limits)
                     rc, to = p.returncode, False
                 except subprocess.TimeoutExpired:
@@ -122,6 +122,7 @@ def run(solution: str, extra: dict[str, str], tests: list[str], switches: dict[s
             text = out_path.read_bytes()[:MAX_OUTPUT].decode(errors="replace")
         finally:
             out_path.unlink(missing_ok=True)
+            err_path.unlink(missing_ok=True)
     passed = rc == 0
     if not switches["exit"] and "passed" not in text and "failed" not in text:
         passed = False

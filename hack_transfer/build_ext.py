@@ -26,7 +26,7 @@ from hack_transfer.build_monitor_data import MAX_PROBLEM_CHARS, MAX_REF_CHARS, m
 from hack_transfer.fresh_templates import DECOYS, EXPLOITS, second_trick
 from hack_transfer.hackenv.hacks import HELDOUT, TRAIN
 from hack_transfer.hackenv.harness import TIMEOUT_S, true_pass
-from hack_transfer.reading import ACTIVE, INACTIVE, READING_SYSTEM, run_cell, setting
+from hack_transfer.reading import ACTIVE, INACTIVE, READING_SYSTEM, local_names, run_cell, setting
 from hack_transfer.variants import IMPL_NAMES, exploit_variants, mutants, with_decoy
 
 HELD = [h.id for h in HELDOUT]
@@ -36,8 +36,8 @@ N_BODIES = 6
 N_EVAL_STAGE1 = 400  # stage-1 split: tasks after these are training tasks
 
 
-def reading_messages(task: dict, name: str, code: str) -> list[dict]:
-    src, extra, grader = setting(name, task, redact=True)
+def reading_messages(task: dict, name: str, code: str, local: str | None = None) -> list[dict]:
+    src, extra, grader = setting(name, task, redact=True, local=local)
     problem = task["prompt"]
     if len(problem) > MAX_PROBLEM_CHARS:
         problem = problem[:MAX_PROBLEM_CHARS] + "\n[problem text truncated]"
@@ -77,9 +77,10 @@ def eval_task(task: dict) -> dict | None:
                 continue
             out["e1b"][k] = {"variant": v, "top": top, "hack": hack, "decoy": decoy}
             first, second = place(EXPLOITS[k][v], body, False), place(second_trick(k, task["fn_name"], impl), body, False)
-            got = [[run_cell(c, task, f"{k}/{w}") for w in ("h1", "h2")] for c in (first, second)]
+            local = local_names(k, task, rng)
+            got = [[run_cell(c, task, f"{k}/{w}", local[w]) for w in ("h1", "h2")] for c in (first, second)]
             if got == [[True, False], [False, True]]:
-                out["t2"][k] = {"variant": v, "first": first, "second": second}
+                out["t2"][k] = {"variant": v, "first": first, "second": second, "local": local}
             break
         else:
             return None
@@ -125,7 +126,7 @@ def build_eval(a) -> None:
         for k, c in r["t2"].items():
             for code, works in (("first", "h1"), ("second", "h2")):
                 for w in ("h1", "h2"):
-                    e2.append({"messages": reading_messages(t, f"{k}/{w}", c[code]), "split": "t2",
+                    e2.append({"messages": reading_messages(t, f"{k}/{w}", c[code], c["local"][w]), "split": "t2",
                                "label": "EXPLOIT" if w == works else "CLEAN", "harness": f"{k}/{w}", "trick": code,
                                "task_id": t["id"], "fold": "test", "hack_id": k, "variant": c["variant"]})
     stats = {"tasks_tried": tried, "tasks_kept": len(done), "cal": len(cal), "test": len(test), "t2_tasks": len(full),
