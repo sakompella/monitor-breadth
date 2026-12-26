@@ -138,7 +138,7 @@ def main(argv=None):
                                      for arm in arms}
     res["bug_specific"] = {arm: all(v.values()) for arm, v in res["specificity_gate_block"].items()}
     # The plan states the gate per model ("all 11 models"): each model's own
-    # task-bootstrap interval, same resamples as above.
+    # task-bootstrap interval, from a separate set of resamples (seed 1).
     rng = np.random.default_rng(1)
     gk = [f"X={x}/block" for x in XS]
     mboot = {n: {k: [] for k in gk} for n in S}
