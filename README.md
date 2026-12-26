@@ -1,5 +1,11 @@
 # Hack transfer (Halo entry)
 
+**Current state (Dec 25):** this README describes v1 (Modal + Halo, tag
+`v1-modal`; `modal_app.py` was removed). Stage 1 and the F2 follow-up ran on
+HF Jobs with `hfjob.py`: see the plan (plans and pre-registration),
+results/RESULTS.md, results/RESULTS.md and WRITEUP-STAGE1.md. The v1 text below is
+kept as the record of that run.
+
 Question: if you fine-tune a small model to flag code that games a test grader,
 does training on more kinds of exploit (1, 3 or 8) help it catch kinds it never
 saw? Three exploit types are held out from every arm.

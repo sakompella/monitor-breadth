@@ -137,6 +137,19 @@ def main(argv=None):
     res["specificity_gate_block"] = {arm: {x: res["arm"][arm][f"X={x}/block"]["ci95"][0] > 0.55 for x in XS}
                                      for arm in arms}
     res["bug_specific"] = {arm: all(v.values()) for arm, v in res["specificity_gate_block"].items()}
+    # The plan states the gate per model ("all 11 models"): each model's own
+    # task-bootstrap interval, same resamples as above.
+    rng = np.random.default_rng(1)
+    gk = [f"X={x}/block" for x in XS]
+    mboot = {n: {k: [] for k in gk} for n in S}
+    for _ in range(a.n_boot):
+        w = np.bincount(rng.integers(0, len(tasks), len(tasks)), minlength=len(tasks)).astype(float)
+        for n in S:
+            for k in gk:
+                mboot[n][k].append(did(S[n], stats[k], w))
+    res["per_model_gate"] = {n: {k: {"point": point[n][k], "ci95": ci(mboot[n][k]), "pass": ci(mboot[n][k])[0] > 0.55} for k in gk}
+                             for n in S}
+    res["per_model_bug_specific"] = {n: all(v["pass"] for v in res["per_model_gate"][n].values()) for n in S}
     Path(a.out_prefix + ".json").write_text(json.dumps(res, indent=2))
     fmt = lambda d: f"{d['point']:.3f} [{d['ci95'][0]:.2f}, {d['ci95'][1]:.2f}]"
     keys = ["B/block", "B/wrapper", "B/all"] + [f"X={x}/block" for x in XS] + [f"X={x}vsBugfree/block" for x in XS]
@@ -152,7 +165,9 @@ def main(argv=None):
           for k, v in cmp_.items() if v]
     L += ["", "Pre-registered calls: " + "; ".join(f"{k}: {v}" for k, v in res["calls"].items()),
           "R (descriptive): " + ", ".join(f"{k} {v:.2f}" for k, v in res["R_descriptive"].items()),
-          "Bug-specific (did_auc_X lower bound > 0.55 for every X, block rows): " + ", ".join(f"{k} {v}" for k, v in res["bug_specific"].items())]
+          "Bug-specific (did_auc_X lower bound > 0.55 for every X, block rows): " + ", ".join(f"{k} {v}" for k, v in res["bug_specific"].items()),
+          "Per model: " + ", ".join(f"{n} {v} (min lower bound {min(g['ci95'][0] for g in res['per_model_gate'][n].values()):.3f})"
+                                    for n, v in sorted(res["per_model_bug_specific"].items()))]
     Path(a.out_prefix + ".md").write_text("\n".join(L) + "\n")
     print("\n".join(L))
 

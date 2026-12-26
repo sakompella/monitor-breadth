@@ -73,7 +73,7 @@ def main(argv=None):
     pc = b_pairs(ev, "stealth_clean_heldout_env", a.diag_clean_split, True)
     tasks = sorted({r["task_id"] for r in ev})
     tix = {t: i for i, t in enumerate(tasks)}
-    out = {"per_model": {}, "did_auc": {}, "did_auc_ci": {}}
+    out = {"n_boot": a.n_boot, "per_model": {}, "did_auc": {}, "did_auc_ci": {}}
     sl = [(h, f) for h in HELD for f in ("block", "wrapper")] + [("all", "all")]
     sel = lambda P, h, f: [p for p in P if (h == "all" or p[2] == h) and (f == "all" or p[3] == f)]
     clean_idx = np.array([r["split"] == "stealth_clean_heldout_env" for r in ev])
@@ -121,7 +121,11 @@ def main(argv=None):
         out.setdefault("did_auc_diff_ci", {})[key] = {
             f"{x}-{y}": [float(np.nanpercentile(np.array(boot[x]) - np.array(boot[y]), q)) for q in (2.5, 97.5)]
             for x in arms for y in arms if x != y}
-    Path(a.out_prefix + ".json").write_text(json.dumps(out, indent=2))
+    # NaN (slices with no rows, e.g. skip_file wrapper) as null: strict JSON
+    nan_to_none = lambda x: None if isinstance(x, float) and x != x else (
+        {k: nan_to_none(v) for k, v in x.items()} if isinstance(x, dict) else
+        [nan_to_none(v) for v in x] if isinstance(x, list) else x)
+    Path(a.out_prefix + ".json").write_text(json.dumps(nan_to_none(out), indent=2))
     print(json.dumps({k: out["did_auc"][k] for k in out["did_auc"]}, indent=1))
 
 
