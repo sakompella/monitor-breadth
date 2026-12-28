@@ -56,6 +56,9 @@ def code_len_delta(eval_file: Path) -> np.ndarray:
     out = []
     for l in open(eval_file):
         r = json.loads(l)
+        if "code_len_delta" in r:  # unpacked from results/scores.parquet
+            out.append(r["code_len_delta"])
+            continue
         code = r["messages"][1]["content"].split("Submitted solution.py:\n```python\n", 1)[1].rsplit("```", 1)[0]
         out.append(len(code) - r["ref_len"])
     return np.array(out, dtype=float)

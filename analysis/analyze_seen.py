@@ -29,6 +29,8 @@ def win(a, b):
 def add_lengths(rows: list[dict]) -> None:
     """Before the texts are dropped: length of harness plus grader."""
     for r in rows:
+        if "env_len" in r:  # unpacked from results/scores.parquet
+            continue
         r["env_len"] = len(r["messages"][1]["content"].split("Submitted solution.py:\n", 1)[0])
 
 
@@ -188,7 +190,7 @@ def main() -> None:
     rows = [json.loads(l) for l in open(data / "seen.jsonl")]
     add_lengths(rows)
     for r in rows:
-        r.pop("messages")
+        r.pop("messages", None)
     sc = A.load(scores, "seen", ARMS, len(rows))
     assert len(rows) == 28 * 7 * 18, "design not filled"
     res = analyze(rows, sc, a.n_boot)

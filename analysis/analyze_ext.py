@@ -88,7 +88,7 @@ def rows_of(path: Path) -> list[dict]:
     with open(path) as f:
         for l in f:
             r = json.loads(l)
-            r.pop("messages")
+            r.pop("messages", None)
             keep.append(r)
     return keep
 

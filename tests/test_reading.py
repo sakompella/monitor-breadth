@@ -5,7 +5,7 @@ every cell:
 - T1: every new exploit fails in the other two held-out harnesses;
 - T2: import-time tricks work in h1 only, second tricks in h2 only;
 - a correct solution passes in every setting, a wrong one in none.
-Run from the repo root: PYTHONPATH=. python3 tests/test_reading.py"""
+About a minute: every cell is run."""
 import random
 from concurrent.futures import ProcessPoolExecutor
 
@@ -21,7 +21,7 @@ def _cell(a):
     return what, task["fn_name"], name, want, run_cell(code, task, name)
 
 
-if __name__ == "__main__":
+def test_every_cell():
     held = [h.id for h in HELDOUT]
     cells = []
     for t in TASKS:
@@ -50,4 +50,4 @@ if __name__ == "__main__":
     for r in bad:
         print(r)
     print(len(cells), "cells,", len(bad), "unexpected")
-    raise SystemExit(bool(bad))
+    assert not bad

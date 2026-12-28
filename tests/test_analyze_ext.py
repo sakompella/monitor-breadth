@@ -1,7 +1,6 @@
-"""Checks the pre-registered analysis on the real data files with fake scorers
-whose answer is known. No model is involved.
-
-  PYTHONPATH=. python3 tests/test_analyze_ext.py DATA_DIR
+"""Checks the pre-registered analysis with fake scorers whose answer is known.
+No model is involved. The fake scorers read the full prompts, which are not in
+the repo; that test is skipped unless MB_DATA points at the built data.
 
 code      a random number per code text            S = 0.5 on T1, T2, T3
 harness   a random number per harness and grader   S = 0.5 on T1, T2, T3
@@ -19,12 +18,13 @@ stub      flags short code; extra flags any extra file: how far these get on
           the real hacks is printed, they are not expected to be at chance
 """
 import json
+import os
 import random
-import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 import analysis.analyze_ext as A
 
@@ -89,7 +89,7 @@ def run(data, strong, weak, n_boot=200):
         return A.main([str(data), d, "--out", str(Path(d) / "res"), "--n-boot", str(n_boot)])
 
 
-def check_threshold():
+def test_threshold():
     """5% of weight above the threshold, exactly, with ties and weights."""
     s, w = np.array([3., 2., 2., 1.]), np.array([[.02, .04, .04, .90], [.05, .5, .25, .2], [.1, .3, .3, .3]])
     t, f = A.threshold(s, w, 0.05)
@@ -97,9 +97,9 @@ def check_threshold():
     assert np.allclose((A.flags(s, t, f) * w).sum(1), 0.05)
 
 
-if __name__ == "__main__":
-    check_threshold()
-    data = sys.argv[1]
+@pytest.mark.skipif("MB_DATA" not in os.environ, reason="needs the built data (MB_DATA)")
+def test_fake_scorers():
+    data = os.environ["MB_DATA"]
     S = lambda res, t, arm="Hpair": res[t]["table"]["S"][arm]["value"]
     T = ("E2 T1 square", "E2 T2 crossover", "E2 T3 real hacks")
     for kind, want in {"code": (.5, .5, .5), "harness": (.5, .5, .5), "additive": (.5, .5, .5),
@@ -131,4 +131,3 @@ if __name__ == "__main__":
             key = f"real_hack/{k}/raw/cal@0.05"
             if key in t:
                 print(kind, k, "recall", t[key]["M8"]["value"], "hack minus twin", t[f"hack_minus_twin/{k}/raw/cal@0.05"]["M8"]["value"])
-    print("ok")

@@ -5,7 +5,7 @@
 - every decoy (blocks and wrappers) keeps a correct solution passing in all
   11 environments;
 - mutants parse, differ from the source and keep its formatting.
-Run from the repo root: PYTHONPATH=. python3 tests/test_variants.py"""
+About a minute: every case is run."""
 import random
 from concurrent.futures import ProcessPoolExecutor
 
@@ -31,7 +31,7 @@ def _dec(args):
     return (h, t["fn_name"], code[:40], ep.vulnerable_pass and ep.true_pass)
 
 
-if __name__ == "__main__":
+def test_variants_and_decoys():
     ex = []
     for h in HACKS:
         for t in TASKS:

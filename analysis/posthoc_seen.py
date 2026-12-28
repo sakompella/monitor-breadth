@@ -37,9 +37,9 @@ if __name__ == "__main__":
     data, scores = map(Path, sys.argv[1:3])
     rows = [json.loads(l) for l in open(data / "seen.jsonl")]
     S.add_lengths(rows)
-    rule = np.array([name_rule(r) for r in rows])
+    rule = np.array([r["name_rule"] if "name_rule" in r else name_rule(r) for r in rows])
     for r in rows:
-        r.pop("messages")
+        r.pop("messages", None)
     sc = A.load(scores, "seen", S.ARMS, len(rows))
     metrics, kinds = S.outcomes(rows)
     pair = {r["block"]: "|".join(sorted((r["hack_id"], r["other"]))) for r in rows}

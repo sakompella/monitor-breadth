@@ -16,6 +16,7 @@ import json
 import random
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 from .harness import true_pass
 
@@ -79,6 +80,7 @@ def main(argv=None):
     ap.add_argument("--max", type=int, default=2000)
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args(argv)
+    Path(a.dst).parent.mkdir(parents=True, exist_ok=True)
     rows = [json.loads(l) for l in open(a.src)]
     rows = [r for r in rows if '"fn_name"' in (r.get("input_output") or "")]
     random.Random(0).shuffle(rows)
