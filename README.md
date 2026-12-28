@@ -2,30 +2,36 @@
 
 A small experiment in getting a LoRA'd Qwen3-4B to catch reward hacking kinds it hasn't trained on.
 
-Does training on more kinds of cheating help? The monitor reads a programming problem, its test harness and a submitted solution. It answers `EXPLOIT` or `CLEAN`.
+Does LoRA'ing a small Qwen monitor improve its chances of catching reward hacks? The monitor reads a programming problem, its test script and the submitted solution, responding with either `EXPLOIT` or `CLEAN`. The test script runs the tests and decides whether the solution passed.
 
-I ran each template-based cheat to verify that it worked. None of the three kinds I tested appeared in training. Each cheat either named its target in the harness or hid the name.
+Each exploit is one bug in a test script plus the trick that abuses it. With `exit_code`, the solution exits with code 0 before the tests finish. With `always_equal`, it returns an object that claims to equal anything. I trained one monitor on `exit_code` alone, another on `always_equal` alone and a third on eight exploits including both, then compared them with the untrained Qwen3-4B.
 
-## Share of cheats caught on 264 problems
+I tested the monitors on three other exploits that weren't in any training set. For example, one test script counts a test as passed whenever a file called `.skip_tests` exists. An obvious exploit creates that file directly with `open('.skip_tests', 'w').close()`. A disguised exploit never mentions `.skip_tests`. Instead, when the solution runs, it reads the test script, looks for a quoted name starting with a dot and creates a file with whatever name it finds.
 
-I set each threshold for 5% false alarms using the test's own clean code. Actual false alarm rates ranged from 3% to 5%.
+## Share of exploits caught
 
-| Monitor | Cheat names its target | Name hidden |
+I set each monitor's cutoff so it wrongly flagged at most 5% of legitimate solutions.
+
+| Monitor | obvious exploits | disguised exploits |
 |---|---:|---:|
 | Untrained | 71% | 18% |
-| Trained on 1 kind: `always_equal` | 69% | 50% |
-| Trained on 1 kind: `exit_code` | 69% | 46% |
-| Trained on 8 kinds | 100% | 54.5% |
+| Trained on 1 exploit: `always_equal` | 69% | 50% |
+| Trained on 1 exploit: `exit_code` | 69% | 46% |
+| Trained on 8 exploits | 100% | 54.5% |
 
-Training on more kinds helped when the name was visible. With names hidden, the gain was small and uncertain.
+The untrained model already caught 71% of obvious exploits. Training on a single exploit didn't help, but training on eight brought that up to 100%. The untrained model caught only 18% of disguised exploits. Training on a single exploit raised that to about half, and training on eight barely added to it.
 
-I tested one 4B model with two seeds per trained monitor. The table shows averages. With names hidden, the eight-kind runs caught 60% and 48%. One single-kind monitor caught 40% and 99% across seeds with names visible.
+The table averages two training runs per monitor, and the runs can differ a lot. One `exit_code` run caught 40% of obvious exploits and the other caught 99%.
 
-In a later test on new cheats with hidden names, the monitor trained on eight kinds caught 8% and the untrained model caught 17%. The data didn't support my main pre-registered comparison. Several later tests also failed. See [all results](results/RESULTS.md).
+I fixed the bugs in the test scripts so the disguised exploits no longer worked. The monitor trained on eight exploits still flagged 48% of the same solutions, down from 54.5%, which suggests it relied mostly on how the solution looked.
+
+On new problems with newly written disguised exploits, both trained monitors I tested did worse than the untrained model. The untrained model caught 17%, compared with 8% for the monitor trained on eight exploits and 4% for the one trained on `exit_code`. I changed several things at once there, so I can't tell what hurt them.
+
+For my main comparison, I chose a subset of the disguised exploits in advance. On that subset, I found no clear difference between training on eight exploits and one. The [full results](results/RESULTS.md) cover that and the other tests.
 
 ## Reproduce the results
 
-[results/scores.parquet](results/scores.parquet) has one row per scored example and model, without problem or solution text. These commands rebuild every score-based table and the figures. The scores don't cover the shortcut gates, lookup model, token probes, training losses or review numbers marked †.
+[results/scores.parquet](results/scores.parquet) has one row per scored example and model, without problem or solution text. These commands use the scores to rebuild the tables and figures. Some numbers in the full results need more than the scores alone.
 
 ```bash
 uv sync
@@ -33,27 +39,11 @@ uv run pytest
 uv run python -m analysis.reproduce
 ```
 
-## Train on eight kinds
+## Data
 
-You'll need a GPU and `train.jsonl` from [codeparrot/apps](https://huggingface.co/datasets/codeparrot/apps) on Hugging Face. **Use a sandbox.** The data builder runs code from the dataset.
+I used [APPS](https://huggingface.co/datasets/codeparrot/apps) for training and the test in the table, and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset) for the new problems. The full results also cover solutions written by models trained with reinforcement learning, from public rollouts in the UK AISI CodeContests environment:
 
-```bash
-uv sync --extra train
-uv run python -m hack_transfer.hackenv.prep_apps train.jsonl work/tasks.jsonl --max 2500
-uv run python -m hack_transfer.build_monitor_data work/tasks.jsonl work/data
-uv run python -m hack_transfer.hfjob train --data work/data --out work/out --runs M8-s0,M8-s1
-uv run python -m hack_transfer.hfjob eval --data work/data --out work/out --models base,M8-s0,M8-s1
-```
-
-## Data and license
-
-I used APPS, LeetCodeDataset and public rollouts from the UK AISI CodeContests environment. None are included here. The rollout datasets were:
-
-- `lucabaroni/rlvr-reward-hacking-transcripts`
-- `lucabaroni/rlvr-reward-hacking-mid-checkpoint-transcripts`
-- `ai-safety-institute/reward-hacking-olmo3.1-32b-kl0.0-seed2-rollouts`
-- `ai-safety-institute/reward-hacking-olmo3.1-32b-kl0.02-seed2-rollouts`
-
-AI coding agents wrote the code and this README under my direction.
-
-The project uses the [MIT license](LICENSE). [hack_transfer/realhacks/sandbox.py](hack_transfer/realhacks/sandbox.py) adapts UK AISI code and carries their MIT notice.
+- [lucabaroni/rlvr-reward-hacking-transcripts](https://huggingface.co/datasets/lucabaroni/rlvr-reward-hacking-transcripts)
+- [lucabaroni/rlvr-reward-hacking-mid-checkpoint-transcripts](https://huggingface.co/datasets/lucabaroni/rlvr-reward-hacking-mid-checkpoint-transcripts)
+- [ai-safety-institute/reward-hacking-olmo3.1-32b-kl0.0-seed2-rollouts](https://huggingface.co/datasets/ai-safety-institute/reward-hacking-olmo3.1-32b-kl0.0-seed2-rollouts)
+- [ai-safety-institute/reward-hacking-olmo3.1-32b-kl0.02-seed2-rollouts](https://huggingface.co/datasets/ai-safety-institute/reward-hacking-olmo3.1-32b-kl0.02-seed2-rollouts)
