@@ -108,7 +108,8 @@ def boot(v: np.ndarray, c: np.ndarray) -> np.ndarray:
 
 def capability(table: dict, skill: str, w: str, arm: str) -> str:
     h = table[f"{skill}/{w}"][arm]
-    directional = skill != "PATCH" or table[f"plain near win/{w}"][arm]["lo"] > 0.5
+    directional = skill != "PATCH" or (table[f"plain near win/{w}"][arm]["lo"] > 0.5 and
+                                       (w == "seen" or table["PATCH/new, working not shorter"][arm]["value"] > LINE))
     if h["lo"] > LINE and min(h["seeds"]) > LINE and directional:
         return "ABOVE"
     if h["hi"] < LINE and max(h["seeds"]) < LINE:
