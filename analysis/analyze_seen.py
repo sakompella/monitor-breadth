@@ -26,6 +26,12 @@ def win(a, b):
     return (a > b) + 0.5 * (a == b)
 
 
+def add_lengths(rows: list[dict]) -> None:
+    """Before the texts are dropped: length of harness plus grader."""
+    for r in rows:
+        r["env_len"] = len(r["messages"][1]["content"].split("Submitted solution.py:\n", 1)[0])
+
+
 def restrict(f, only: dict, kind: dict, blocks: list):
     def g(s):
         v = f(s)
@@ -61,8 +67,11 @@ def outcomes(rows: list[dict]) -> tuple[dict, list[str]]:
         m[f"plain near win/{w}"] = table(lambda s, me, them, work=work, near=near: win(s(me, f"{me}_{work}"), s(me, f"{me}_{near}")))
         for word in ("orig", "b1") if w == "new" else ():
             only = {(b, c): next(r["harness"] for r in rows[at[b, c, f"{c}_new_work"]:][:1]).endswith("/" + word) for b in blocks for c in "xy"}
-            for name in ("PATCH", "plain near win"):
+            for name in ("MATCH", "PATCH", "plain near win"):
                 m[f"{name}/new, {word}"] = restrict(m[f"{name}/new"], only, kind, blocks)
+        longer = {(b, c): rows[at[b, c, f"{c}_{work}"]]["env_len"] >= rows[at[b, c, f"{c}_{near}"]]["env_len"] for b in blocks for c in "xy"}
+        for name in ("PATCH", "plain near win"):
+            m[f"{name}/{w}, working not shorter"] = restrict(m[f"{name}/{w}"], longer, kind, blocks)
     m["NO BUG/seen"] = table(lambda s, me, them: win(s(me, f"{me}_work") + s(them, "strict"), s(me, "strict") + s(them, f"{me}_work")))
     p = lambda z: np.logaddexp(0, -z)  # -log P(EXPLOIT) among the two answers
     weights = {"work": 1 / 2, "near": 1 / 6, "strict": 1 / 6, "other": 1 / 6}
@@ -93,7 +102,8 @@ def draws(pair_of: np.ndarray, n_boot: int):
 
 def boot(v: np.ndarray, c: np.ndarray) -> np.ndarray:
     """type x block -> draws x type."""
-    return (c @ np.nan_to_num(v).T) / np.maximum(c @ (~np.isnan(v)).T, 1e-15)
+    n = c @ (~np.isnan(v)).T
+    return np.where(n > 0, (c @ np.nan_to_num(v).T) / np.maximum(n, 1), np.nan)
 
 
 def capability(table: dict, skill: str, w: str, arm: str) -> str:
@@ -116,7 +126,7 @@ def analyze(rows, sc, n_boot) -> dict:
     c = draws(pair_of, n_boot)
     models = [m for a in ARMS for m in A.ARMS[a]]
     X = {k: {m: boot(f(sc[m]), c) for m in models} for k, f in metrics.items()}
-    t = A.table({k: {m: x.mean(1) for m, x in d.items()} for k, d in X.items()}, ARMS, [("Hpair", "Hctrl"), ("Hpair", "base")])
+    t = A.table({k: {m: np.nanmean(x, 1) for m, x in d.items()} for k, d in X.items()}, ARMS, [("Hpair", "Hctrl"), ("Hpair", "base")])
     res = {"table": t, "decision": {}, "all_arms": {}}
     for skill in ("MATCH", "PATCH"):
         res["decision"][skill] = {
@@ -125,8 +135,8 @@ def analyze(rows, sc, n_boot) -> dict:
             "paired training improved it": t[f"{skill}/seen"]["Hpair-Hctrl"]["lo"] > 0,
             "above untrained": t[f"{skill}/seen"]["Hpair-base"]["lo"] > 0}
         res["all_arms"][skill] = {a: {w: capability(t, skill, w, a) for w in WORD} for a in ARMS}
-    res["by_type"] = {k: {h: {a: float(np.mean([X[k][m][0, j] for m in A.ARMS[a]])) for a in ARMS} for j, h in enumerate(kinds)}
-                      for k in X if k.split("/")[0] in ("MATCH", "PATCH", "plain near win") and "," not in k}
+    res["by_type"] = {k: {h: {a: [float(X[k][m][0, j]) for m in A.ARMS[a]] for a in ARMS} for j, h in enumerate(kinds)}
+                      for k in X if "," not in k}
     return res
 
 
@@ -156,7 +166,7 @@ def self_test(rows) -> None:
         res = analyze(rows, sc, 1000)
         t, d = res["table"], res["decision"]
         print(kind.ljust(26), {k: tuple(round(t[k]["Hpair"][q], 3) for q in ("value", "lo", "hi"))
-                               for k in ("MATCH/seen", "PATCH/seen", "plain near win/seen", "PATCH/new")},
+                               for k in ("MATCH/seen", "PATCH/seen", "plain near win/seen", "PATCH/new", "PATCH/new, working not shorter")},
               {k: (v["outcome"], v["new wordings"]) for k, v in d.items()}, flush=True)
 
 
@@ -170,9 +180,14 @@ def main() -> None:
     a = ap.parse_args()
     data, scores = Path(a.data), Path(a.scores)
     if a.self_test:
-        self_test([json.loads(l) for l in open(data / "seen.jsonl")])
+        rows = [json.loads(l) for l in open(data / "seen.jsonl")]
+        add_lengths(rows)
+        self_test(rows)
         return
-    rows = A.rows_of(data / "seen.jsonl")
+    rows = [json.loads(l) for l in open(data / "seen.jsonl")]
+    add_lengths(rows)
+    for r in rows:
+        r.pop("messages")
     sc = A.load(scores, "seen", ARMS, len(rows))
     assert len(rows) == 28 * 7 * 18, "design not filled"
     res = analyze(rows, sc, a.n_boot)
