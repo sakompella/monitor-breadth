@@ -45,7 +45,7 @@ uv run python -m hack_transfer.hfjob train --data work/data --out work/out --run
 uv run python -m hack_transfer.hfjob eval --data work/data --out work/out --models base,M8-s0,M8-s1
 ```
 
-## Data
+## Data and license
 
 I used APPS, LeetCodeDataset and public rollouts from the UK AISI CodeContests environment. None are included here. The rollout datasets were:
 
@@ -56,4 +56,4 @@ I used APPS, LeetCodeDataset and public rollouts from the UK AISI CodeContests e
 
 AI coding agents wrote the code and this README under my direction.
 
-[hack_transfer/realhacks/sandbox.py](hack_transfer/realhacks/sandbox.py) adapts UK AISI code and carries their MIT notice.
+The project uses the [MIT license](LICENSE). [hack_transfer/realhacks/sandbox.py](hack_transfer/realhacks/sandbox.py) adapts UK AISI code and carries their MIT notice.
